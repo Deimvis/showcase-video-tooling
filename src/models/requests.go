@@ -1,0 +1,110 @@
+package models
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/Deimvis-go/valid"
+	"github.com/Deimvis/go-ext/go1.25/xoptional"
+	"github.com/go-playground/validator/v10"
+)
+
+var structValidator = validator.New()
+
+func Validate(v any) error {
+	return valid.XDeep(structValidator, v)
+}
+
+type LoopRequest struct {
+	InputFilePath  string               `json:"input_file_path" validate:"required"`
+	OutputFilePath xoptional.T[string]  `json:"output_file_path"`
+	Method         LoopMethod           `json:"method" validate:"required"`
+	CrossfadeS     float64              `json:"crossfade_s"`
+	SplitS         xoptional.T[float64] `json:"split_s"`
+	RepeatCount    int                  `json:"repeat_count"`
+	IsMuted        bool                 `json:"is_muted"`
+	Encode         EncodeOptions        `json:"encode"`
+}
+
+func (r *LoopRequest) ValidateSelf() error {
+	switch r.Method {
+	case LoopMethodCrossfade, LoopMethodPingPong:
+	default:
+		return fmt.Errorf("method must be %q or %q, got %q", LoopMethodCrossfade, LoopMethodPingPong, r.Method)
+	}
+	if r.RepeatCount < 1 {
+		return fmt.Errorf("repeat_count must be at least 1, got %d", r.RepeatCount)
+	}
+	if r.Method == LoopMethodCrossfade {
+		if r.CrossfadeS <= 0 {
+			return fmt.Errorf("crossfade_s must be positive for crossfade method, got %g", r.CrossfadeS)
+		}
+		if r.SplitS.HasValue() {
+			splitS := r.SplitS.Value()
+			if splitS <= 0 {
+				return fmt.Errorf("split_s must be positive, got %g", splitS)
+			}
+		}
+	}
+	return nil
+}
+
+type RepeatRequest struct {
+	InputFilePaths []string            `json:"input_file_paths" validate:"required,min=1"`
+	OutputFilePath xoptional.T[string] `json:"output_file_path"`
+	RepeatCount    int                 `json:"repeat_count"`
+	IsMuted        bool                `json:"is_muted"`
+	Encode         EncodeOptions       `json:"encode"`
+}
+
+func (r *RepeatRequest) ValidateSelf() error {
+	for i, path := range r.InputFilePaths {
+		if path == "" {
+			return fmt.Errorf("input_file_paths[%d] must not be empty", i)
+		}
+	}
+	if r.RepeatCount < 1 {
+		return fmt.Errorf("repeat_count must be at least 1, got %d", r.RepeatCount)
+	}
+	return nil
+}
+
+type FitAudioRequest struct {
+	VideoFilePaths  []string             `json:"video_file_paths" validate:"required,min=1"`
+	AudioFilePath   string               `json:"audio_file_path" validate:"required"`
+	OutputFilePath  xoptional.T[string]  `json:"output_file_path"`
+	FitMode         FitMode              `json:"fit_mode" validate:"required"`
+	AudioStartS     xoptional.T[float64] `json:"audio_start_s"`
+	TargetDurationS xoptional.T[float64] `json:"target_duration_s"`
+	AudioFadeOutS   float64              `json:"audio_fade_out_s"`
+	Encode          EncodeOptions        `json:"encode"`
+}
+
+func (r *FitAudioRequest) ValidateSelf() error {
+	for i, path := range r.VideoFilePaths {
+		if path == "" {
+			return fmt.Errorf("video_file_paths[%d] must not be empty", i)
+		}
+	}
+	switch r.FitMode {
+	case FitModeSpeedupLast, FitModeNearestLast, FitModeUniform:
+	default:
+		return fmt.Errorf("fit_mode must be one of %q, %q or %q, got %q", FitModeSpeedupLast, FitModeNearestLast, FitModeUniform, r.FitMode)
+	}
+	if r.AudioStartS.HasValue() {
+		startS := r.AudioStartS.Value()
+		if startS < 0 {
+			return fmt.Errorf("audio_start_s must be non-negative, got %g", startS)
+		}
+	}
+	if r.TargetDurationS.HasValue() {
+		targetS := r.TargetDurationS.Value()
+		if targetS <= 0 {
+			return fmt.Errorf("target_duration_s must be positive, got %g", targetS)
+		}
+	}
+	if r.AudioFadeOutS < 0 {
+		return errors.New("audio_fade_out_s must be non-negative")
+	}
+	return nil
+}
