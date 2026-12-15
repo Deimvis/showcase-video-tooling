@@ -242,3 +242,45 @@ func TestPlanFitAudio(t *testing.T) {
 		require.InDelta(t, 10.0/6.0, act.Segments[1].SpeedFactor, 1e-6)
 	})
 }
+
+func TestPlanMacosWallpaper(t *testing.T) {
+	loopInfo := makeVideoInfo("dir/clip_loop6.mp4", 57.0, 24, true)
+	t.Run("default paths and hevc args", func(t *testing.T) {
+		req := models.MacosWallpaperRequest{
+			InputFilePath:          "dir/clip_loop6.mp4",
+			IsWritingInstallScript: true,
+			Encode:                 models.EncodeOptions{Crf: 18, Preset: "medium", AudioBitrate: "192k"},
+		}
+		act, err := PlanMacosWallpaper(req, loopInfo)
+		require.NoError(t, err)
+		require.Equal(t, "dir/clip_loop6_wallpaper.mov", act.OutputFilePath)
+		require.Equal(t, "dir/clip_loop6_wallpaper_install.sh", act.InstallScriptFilePath)
+		require.Equal(t, 1280, act.TargetWidth)
+		require.Equal(t, 720, act.TargetHeight)
+		args := BuildMacosWallpaperFfmpegArgs(act, req.Encode)
+		joined := strings.Join(args, " ")
+		require.Contains(t, joined, "-an")
+		require.Contains(t, joined, "-c:v libx265 -tag:v hvc1")
+		require.Contains(t, joined, "-f mov -movflags +faststart")
+	})
+	t.Run("scales to explicit dimensions and builds install script", func(t *testing.T) {
+		req := models.MacosWallpaperRequest{
+			InputFilePath:          "dir/clip_loop6.mp4",
+			OutputFilePath:         xoptional.New("out/custom.mp4"),
+			IsWritingInstallScript: true,
+			TargetWidth:            xoptional.New(1920),
+			TargetHeight:           xoptional.New(1080),
+			Encode:                 models.EncodeOptions{Crf: 18, Preset: "medium", AudioBitrate: "192k"},
+		}
+		act, err := PlanMacosWallpaper(req, loopInfo)
+		require.NoError(t, err)
+		require.Equal(t, "out/custom.mov", act.OutputFilePath)
+		args := BuildMacosWallpaperFfmpegArgs(act, req.Encode)
+		joined := strings.Join(args, " ")
+		require.Contains(t, joined, "scale=1920:1080:flags=lanczos")
+		script := BuildMacosInstallScript("custom.mov")
+		require.Contains(t, script, "com.apple.wallpaper/aerials/videos")
+		require.Contains(t, script, "com.apple.idleassetsd/Customer/4KSDR240FPS")
+		require.Contains(t, script, "--restore")
+	})
+}

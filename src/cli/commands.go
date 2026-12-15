@@ -22,6 +22,7 @@ func NewRootCommand() *cobra.Command {
 		newLoopCommand(),
 		newRepeatCommand(),
 		newFitAudioCommand(),
+		newMacosWallpaperCommand(),
 	)
 	return root
 }
@@ -205,5 +206,64 @@ func newFitAudioCommand() *cobra.Command {
 	cmd.Flags().Float64Var(&audioFadeOutS, "audio-fade-out-s", 0, "optional audio fade-out duration at the end in seconds")
 	cmd.Flags().BoolVar(&isJson, "json", false, "output result as JSON")
 	addEncodeFlags(cmd, &encode)
+	return cmd
+}
+
+func newMacosWallpaperCommand() *cobra.Command {
+	var outputPath string
+	var installScriptPath string
+	var isSkippingInstallScript bool
+	var width int
+	var height int
+	var isJson bool
+	encode := models.EncodeOptions{
+		Crf:          18,
+		Preset:       "medium",
+		AudioBitrate: "192k",
+	}
+
+	cmd := &cobra.Command{
+		Use:   "macos-wallpaper <video-file>",
+		Short: "Export a muted HEVC (hvc1) .mov for macOS live-wallpaper apps and Lock Screen Aerial swap, plus an install script",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			req := models.MacosWallpaperRequest{
+				InputFilePath:          args[0],
+				IsWritingInstallScript: !isSkippingInstallScript,
+				Encode:                 encode,
+			}
+			if outputPath != "" {
+				req.OutputFilePath.SetValue(outputPath)
+			}
+			if installScriptPath != "" {
+				req.InstallScriptFilePath.SetValue(installScriptPath)
+			}
+			if cmd.Flags().Changed("width") {
+				req.TargetWidth.SetValue(width)
+			}
+			if cmd.Flags().Changed("height") {
+				req.TargetHeight.SetValue(height)
+			}
+			return runApp(cmd.Context(), func(svc *pipeline.Service) error {
+				res, err := svc.MacosWallpaper(cmd.Context(), req)
+				if err != nil {
+					return err
+				}
+				if isJson {
+					return printJson(res)
+				}
+				renderMacosWallpaperResult(os.Stdout, res)
+				return nil
+			})
+		},
+	}
+	cmd.Flags().StringVarP(&outputPath, "output", "o", "", "output .mov file path (defaults to <input>_wallpaper.mov)")
+	cmd.Flags().StringVar(&installScriptPath, "install-script", "", "install script path (defaults to <output-stem>_install.sh)")
+	cmd.Flags().BoolVar(&isSkippingInstallScript, "no-install-script", false, "skip generating the macOS Aerial swap install script")
+	cmd.Flags().IntVar(&width, "width", 0, "optional target width in pixels (must be set with --height)")
+	cmd.Flags().IntVar(&height, "height", 0, "optional target height in pixels (must be set with --width)")
+	cmd.Flags().IntVar(&encode.Crf, "crf", encode.Crf, "libx265 CRF quality (0-51, lower is higher quality)")
+	cmd.Flags().StringVar(&encode.Preset, "preset", encode.Preset, "libx265 encoding preset")
+	cmd.Flags().BoolVar(&isJson, "json", false, "output result as JSON")
 	return cmd
 }

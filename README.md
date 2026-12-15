@@ -26,6 +26,7 @@ nix build .#svt
 * `svt loop <video-file>`: convert a clip into a seamless loop using cut-and-swap crossfade (`--method crossfade`, default) or turnaround-trimmed ping-pong (`--method pingpong`). Pass `--repeat N` (`-n N`) to concatenate N cycles in uncompressed video and PCM before encoding.
 * `svt repeat <video-file>...`: concatenate one or more videos N times (`-n N`) in uncompressed video and PCM without AAC seam clicks.
 * `svt fit-audio <video-file>... --audio <audio-file>`: link one or more looped videos to match an audio track duration and mux that audio onto the result. By default (`--fit-mode speedup-last`), full copies play at 1.0x speed and the final looped copy speeds up to end at the exact audio duration. Alternative modes are `--fit-mode nearest-last` and `--fit-mode uniform`.
+* `svt macos-wallpaper <video-file>`: export a muted Apple-compatible HEVC (`hvc1`) QuickTime `.mov` ready for macOS live-wallpaper apps (`Aerial`, `LiveWallpaper`) and the native Lock Screen Aerial swap, plus a bash install script (with `--restore` support) covering both macOS 26 Tahoe and Sonoma/Sequoia paths.
 
 ## Examples
 

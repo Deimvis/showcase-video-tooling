@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -176,5 +177,30 @@ func TestServiceEndToEnd(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, res.FrameCount, actInfo.Video.Value().FrameCount)
 		require.InDelta(t, res.OutputDurationS, actInfo.Video.Value().DurationS, 0.06)
+	})
+	t.Run("macos-wallpaper exports muted hevc mov and executable install script", func(t *testing.T) {
+		outPath := filepath.Join(dir, "wall.mov")
+		res, err := svc.MacosWallpaper(ctx, models.MacosWallpaperRequest{
+			InputFilePath:          loopPath,
+			OutputFilePath:         xoptional.New(outPath),
+			IsWritingInstallScript: true,
+			TargetWidth:            xoptional.New(480),
+			TargetHeight:           xoptional.New(270),
+			Encode:                 fastEncodeOptions(),
+		})
+		require.NoError(t, err)
+		require.Equal(t, outPath, res.OutputFilePath)
+		require.NotEmpty(t, res.InstallScriptFilePath)
+		stat, err := os.Stat(res.InstallScriptFilePath)
+		require.NoError(t, err)
+		require.Equal(t, os.FileMode(0o755), stat.Mode().Perm())
+		actInfo, err := svc.Probe(ctx, outPath)
+		require.NoError(t, err)
+		require.True(t, actInfo.Video.HasValue())
+		require.False(t, actInfo.Audio.HasValue())
+		require.Equal(t, "hevc", actInfo.Video.Value().CodecName)
+		require.Equal(t, 480, actInfo.Video.Value().Width)
+		require.Equal(t, 270, actInfo.Video.Value().Height)
+		require.Equal(t, 84, actInfo.Video.Value().FrameCount)
 	})
 }

@@ -43,3 +43,15 @@ type FitAudioResult struct {
 	Segments        []FitSegmentPlan `json:"segments"`
 	Warnings        []string         `json:"warnings,omitempty"`
 }
+
+type MacosWallpaperResult struct {
+	InputFilePath         string  `json:"input_file_path"`
+	OutputFilePath        string  `json:"output_file_path"`
+	InstallScriptFilePath string  `json:"install_script_file_path,omitempty"`
+	Width                 int     `json:"width"`
+	Height                int     `json:"height"`
+	DurationS             float64 `json:"duration_s"`
+	FrameCount            int     `json:"frame_count"`
+	FrameRate             float64 `json:"frame_rate"`
+	CodecName             string  `json:"codec_name"`
+}

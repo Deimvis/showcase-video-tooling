@@ -108,3 +108,30 @@ func (r *FitAudioRequest) ValidateSelf() error {
 	}
 	return nil
 }
+
+type MacosWallpaperRequest struct {
+	InputFilePath          string              `json:"input_file_path" validate:"required"`
+	OutputFilePath         xoptional.T[string] `json:"output_file_path"`
+	InstallScriptFilePath  xoptional.T[string] `json:"install_script_file_path"`
+	IsWritingInstallScript bool                `json:"is_writing_install_script"`
+	TargetWidth            xoptional.T[int]    `json:"target_width"`
+	TargetHeight           xoptional.T[int]    `json:"target_height"`
+	Encode                 EncodeOptions       `json:"encode"`
+}
+
+func (r *MacosWallpaperRequest) ValidateSelf() error {
+	if r.TargetWidth.HasValue() != r.TargetHeight.HasValue() {
+		return errors.New("target_width and target_height must be set together")
+	}
+	if r.TargetWidth.HasValue() {
+		w := r.TargetWidth.Value()
+		h := r.TargetHeight.Value()
+		if w < 2 || w%2 != 0 {
+			return fmt.Errorf("target_width must be an even integer >= 2, got %d", w)
+		}
+		if h < 2 || h%2 != 0 {
+			return fmt.Errorf("target_height must be an even integer >= 2, got %d", h)
+		}
+	}
+	return nil
+}

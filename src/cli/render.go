@@ -100,3 +100,16 @@ func renderFitAudioResult(w io.Writer, res models.FitAudioResult) {
 	}
 	fmt.Fprintln(w, boxStyle.Render(strings.Join(lines, "\n")))
 }
+
+func renderMacosWallpaperResult(w io.Writer, res models.MacosWallpaperResult) {
+	lines := []string{
+		titleStyle.Render("macOS Live Wallpaper Created"),
+		renderKeyValue("output", res.OutputFilePath),
+		renderKeyValue("video", fmt.Sprintf("%s (hvc1) %dx%d @ %.3f fps (%d frames, %.3fs)", res.CodecName, res.Width, res.Height, res.FrameRate, res.FrameCount, res.DurationS)),
+		renderKeyValue("audio", "muted"),
+	}
+	if res.InstallScriptFilePath != "" {
+		lines = append(lines, renderKeyValue("install script", res.InstallScriptFilePath))
+	}
+	fmt.Fprintln(w, boxStyle.Render(strings.Join(lines, "\n")))
+}

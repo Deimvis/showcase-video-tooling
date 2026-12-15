@@ -115,3 +115,34 @@ func TestValidateFitAudioRequest(t *testing.T) {
 		require.Error(t, Validate(&req))
 	})
 }
+
+func TestValidateMacosWallpaperRequest(t *testing.T) {
+	base := func() MacosWallpaperRequest {
+		return MacosWallpaperRequest{
+			InputFilePath:          "loop6.mp4",
+			IsWritingInstallScript: true,
+			Encode:                 DefaultEncodeOptions(),
+		}
+	}
+	t.Run("valid default", func(t *testing.T) {
+		req := base()
+		require.NoError(t, Validate(&req))
+	})
+	t.Run("valid explicit even dimensions", func(t *testing.T) {
+		req := base()
+		req.TargetWidth = xoptional.New(1920)
+		req.TargetHeight = xoptional.New(1080)
+		require.NoError(t, Validate(&req))
+	})
+	t.Run("width without height", func(t *testing.T) {
+		req := base()
+		req.TargetWidth = xoptional.New(1920)
+		require.Error(t, Validate(&req))
+	})
+	t.Run("odd width", func(t *testing.T) {
+		req := base()
+		req.TargetWidth = xoptional.New(1921)
+		req.TargetHeight = xoptional.New(1080)
+		require.Error(t, Validate(&req))
+	})
+}

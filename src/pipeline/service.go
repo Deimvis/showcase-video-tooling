@@ -3,6 +3,8 @@ package pipeline
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/Deimvis/showcase-video-tooling/src/media"
 	"github.com/Deimvis/showcase-video-tooling/src/models"
@@ -121,5 +123,43 @@ func (s *Service) FitAudio(ctx context.Context, req models.FitAudioRequest) (mod
 		FrameRate:       plan.TargetFrameRate,
 		Segments:        plan.Segments,
 		Warnings:        plan.Warnings,
+	}, nil
+}
+
+func (s *Service) MacosWallpaper(ctx context.Context, req models.MacosWallpaperRequest) (models.MacosWallpaperResult, error) {
+	err := models.Validate(&req)
+	if err != nil {
+		return models.MacosWallpaperResult{}, fmt.Errorf("validate macos-wallpaper request: %w", err)
+	}
+	info, err := s.mediaClient.Probe(ctx, req.InputFilePath)
+	if err != nil {
+		return models.MacosWallpaperResult{}, err
+	}
+	plan, err := PlanMacosWallpaper(req, info)
+	if err != nil {
+		return models.MacosWallpaperResult{}, err
+	}
+	args := BuildMacosWallpaperFfmpegArgs(plan, req.Encode)
+	err = s.mediaClient.RunFfmpeg(ctx, args)
+	if err != nil {
+		return models.MacosWallpaperResult{}, fmt.Errorf("render macos wallpaper mov: %w", err)
+	}
+	if plan.IsWritingInstallScript {
+		scriptContent := BuildMacosInstallScript(filepath.Base(plan.OutputFilePath))
+		err = os.WriteFile(plan.InstallScriptFilePath, []byte(scriptContent), 0o755)
+		if err != nil {
+			return models.MacosWallpaperResult{}, fmt.Errorf("write install script: %w", err)
+		}
+	}
+	return models.MacosWallpaperResult{
+		InputFilePath:         plan.InputFilePath,
+		OutputFilePath:        plan.OutputFilePath,
+		InstallScriptFilePath: plan.InstallScriptFilePath,
+		Width:                 plan.TargetWidth,
+		Height:                plan.TargetHeight,
+		DurationS:             plan.DurationS,
+		FrameCount:            plan.FrameCount,
+		FrameRate:             plan.FrameRate,
+		CodecName:             "hevc",
 	}, nil
 }
