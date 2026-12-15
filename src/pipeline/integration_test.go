@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/Deimvis/go-ext/go1.25/xoptional"
@@ -202,5 +203,59 @@ func TestServiceEndToEnd(t *testing.T) {
 		require.Equal(t, 480, actInfo.Video.Value().Width)
 		require.Equal(t, 270, actInfo.Video.Value().Height)
 		require.Equal(t, 84, actInfo.Video.Value().FrameCount)
+	})
+	t.Run("wallpaper-static generates macbook and phone pngs", func(t *testing.T) {
+		outDir := filepath.Join(dir, "static")
+		res, err := svc.StaticWallpaper(ctx, models.StaticWallpaperRequest{
+			InputFilePath:       loopPath,
+			OutputDirectoryPath: xoptional.New(outDir),
+			Target:              models.StaticWallpaperTargetAll,
+			FrameTimeS:          0.5,
+			MacbookWidth:        640,
+			MacbookHeight:       400,
+			PhoneWidth:          270,
+			PhoneHeight:         585,
+			PhoneFitMode:        models.PhoneFitModeBlurFill,
+		})
+		require.NoError(t, err)
+		require.Len(t, res.Items, 2)
+		macInfo, err := svc.Probe(ctx, res.Items[0].FilePath)
+		require.NoError(t, err)
+		require.Equal(t, 640, macInfo.Video.Value().Width)
+		require.Equal(t, 400, macInfo.Video.Value().Height)
+		phoneInfo, err := svc.Probe(ctx, res.Items[1].FilePath)
+		require.NoError(t, err)
+		require.Equal(t, 270, phoneInfo.Video.Value().Width)
+		require.Equal(t, 585, phoneInfo.Video.Value().Height)
+	})
+	t.Run("macos-app compiles universal signed app bundle and zip", func(t *testing.T) {
+		if runtime.GOOS != "darwin" {
+			t.Skip("macos-app test requires macOS")
+		}
+		_, err := exec.LookPath("swiftc")
+		if err != nil {
+			t.Skip("swiftc not installed")
+		}
+		wallMov := filepath.Join(dir, "wall.mov")
+		appOut := filepath.Join(dir, "TestWall.app")
+		res, err := svc.MacosApp(ctx, models.MacosAppRequest{
+			InputFilePath: wallMov,
+			OutputAppPath: xoptional.New(appOut),
+			AppName:       "TestWall",
+			BundleId:      "io.deimvis.svt.testwall",
+			IsCreatingZip: true,
+			Encode:        fastEncodeOptions(),
+		})
+		require.NoError(t, err)
+		require.Equal(t, appOut, res.AppPath)
+		require.NotEmpty(t, res.Architectures)
+		_, err = os.Stat(filepath.Join(appOut, "Contents", "MacOS", "TestWall"))
+		require.NoError(t, err)
+		_, err = os.Stat(filepath.Join(appOut, "Contents", "Resources", "wallpaper.mov"))
+		require.NoError(t, err)
+		_, err = os.Stat(res.ZipFilePath)
+		require.NoError(t, err)
+		_, err = client.RunCommand(ctx, "codesign", []string{"--verify", "--deep", "--strict", appOut})
+		require.NoError(t, err)
 	})
 }

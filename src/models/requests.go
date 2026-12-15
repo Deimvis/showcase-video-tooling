@@ -135,3 +135,66 @@ func (r *MacosWallpaperRequest) ValidateSelf() error {
 	}
 	return nil
 }
+
+type StaticWallpaperRequest struct {
+	InputFilePath       string                `json:"input_file_path" validate:"required"`
+	OutputDirectoryPath xoptional.T[string]   `json:"output_directory_path"`
+	Target              StaticWallpaperTarget `json:"target" validate:"required"`
+	FrameTimeS          float64               `json:"frame_time_s"`
+	MacbookWidth        int                   `json:"macbook_width"`
+	MacbookHeight       int                   `json:"macbook_height"`
+	PhoneWidth          int                   `json:"phone_width"`
+	PhoneHeight         int                   `json:"phone_height"`
+	PhoneFitMode        PhoneFitMode          `json:"phone_fit_mode" validate:"required"`
+}
+
+func (r *StaticWallpaperRequest) ValidateSelf() error {
+	switch r.Target {
+	case StaticWallpaperTargetMacbook, StaticWallpaperTargetPhone, StaticWallpaperTargetAll:
+	default:
+		return fmt.Errorf("target must be one of %q, %q or %q, got %q", StaticWallpaperTargetMacbook, StaticWallpaperTargetPhone, StaticWallpaperTargetAll, r.Target)
+	}
+	switch r.PhoneFitMode {
+	case PhoneFitModeBlurFill, PhoneFitModeCrop:
+	default:
+		return fmt.Errorf("phone_fit_mode must be %q or %q, got %q", PhoneFitModeBlurFill, PhoneFitModeCrop, r.PhoneFitMode)
+	}
+	if r.FrameTimeS < 0 {
+		return fmt.Errorf("frame_time_s must be non-negative, got %g", r.FrameTimeS)
+	}
+	if r.MacbookWidth < 2 || r.MacbookHeight < 2 {
+		return fmt.Errorf("macbook dimensions must be >= 2, got %dx%d", r.MacbookWidth, r.MacbookHeight)
+	}
+	if r.PhoneWidth < 2 || r.PhoneHeight < 2 {
+		return fmt.Errorf("phone dimensions must be >= 2, got %dx%d", r.PhoneWidth, r.PhoneHeight)
+	}
+	return nil
+}
+
+type MacosAppRequest struct {
+	InputFilePath string              `json:"input_file_path" validate:"required"`
+	OutputAppPath xoptional.T[string] `json:"output_app_path"`
+	AppName       string              `json:"app_name" validate:"required"`
+	BundleId      string              `json:"bundle_id" validate:"required"`
+	TargetWidth   xoptional.T[int]    `json:"target_width"`
+	TargetHeight  xoptional.T[int]    `json:"target_height"`
+	IsCreatingZip bool                `json:"is_creating_zip"`
+	Encode        EncodeOptions       `json:"encode"`
+}
+
+func (r *MacosAppRequest) ValidateSelf() error {
+	if r.TargetWidth.HasValue() != r.TargetHeight.HasValue() {
+		return errors.New("target_width and target_height must be set together")
+	}
+	if r.TargetWidth.HasValue() {
+		w := r.TargetWidth.Value()
+		h := r.TargetHeight.Value()
+		if w < 2 || w%2 != 0 {
+			return fmt.Errorf("target_width must be an even integer >= 2, got %d", w)
+		}
+		if h < 2 || h%2 != 0 {
+			return fmt.Errorf("target_height must be an even integer >= 2, got %d", h)
+		}
+	}
+	return nil
+}

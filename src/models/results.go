@@ -55,3 +55,28 @@ type MacosWallpaperResult struct {
 	FrameRate             float64 `json:"frame_rate"`
 	CodecName             string  `json:"codec_name"`
 }
+
+type StaticWallpaperItem struct {
+	Target   StaticWallpaperTarget `json:"target"`
+	FilePath string                `json:"file_path"`
+	Width    int                   `json:"width"`
+	Height   int                   `json:"height"`
+}
+
+type StaticWallpaperResult struct {
+	InputFilePath string                `json:"input_file_path"`
+	FrameTimeS    float64               `json:"frame_time_s"`
+	Items         []StaticWallpaperItem `json:"items"`
+}
+
+type MacosAppResult struct {
+	InputFilePath string   `json:"input_file_path"`
+	AppPath       string   `json:"app_path"`
+	ZipFilePath   string   `json:"zip_file_path,omitempty"`
+	AppName       string   `json:"app_name"`
+	BundleId      string   `json:"bundle_id"`
+	Architectures []string `json:"architectures"`
+	Width         int      `json:"width"`
+	Height        int      `json:"height"`
+	DurationS     float64  `json:"duration_s"`
+}

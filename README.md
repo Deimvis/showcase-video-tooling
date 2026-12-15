@@ -27,6 +27,8 @@ nix build .#svt
 * `svt repeat <video-file>...`: concatenate one or more videos N times (`-n N`) in uncompressed video and PCM without AAC seam clicks.
 * `svt fit-audio <video-file>... --audio <audio-file>`: link one or more looped videos to match an audio track duration and mux that audio onto the result. By default (`--fit-mode speedup-last`), full copies play at 1.0x speed and the final looped copy speeds up to end at the exact audio duration. Alternative modes are `--fit-mode nearest-last` and `--fit-mode uniform`.
 * `svt macos-wallpaper <video-file>`: export a muted Apple-compatible HEVC (`hvc1`) QuickTime `.mov` ready for macOS live-wallpaper apps (`Aerial`, `LiveWallpaper`) and the native Lock Screen Aerial swap, plus a bash install script (with `--restore` support) covering both macOS 26 Tahoe and Sonoma/Sequoia paths.
+* `svt wallpaper-static <video-file>`: export crisp static PNG wallpapers for MacBook (`3456x2234`, 16:10) and phones (`1290x2796`, 9:19.5 using feathered `blur-fill` or `crop`).
+* `svt macos-app <video-file>`: compile a self-contained universal (`arm64` + `x86_64`) native Swift/AVFoundation macOS `.app` (and optional `.zip`) that plays the muted looping video continuously behind desktop icons with a menu-bar pause/fill/quit control and automatic sleep pause.
 
 ## Examples
 

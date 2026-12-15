@@ -23,6 +23,8 @@ func NewRootCommand() *cobra.Command {
 		newRepeatCommand(),
 		newFitAudioCommand(),
 		newMacosWallpaperCommand(),
+		newStaticWallpaperCommand(),
+		newMacosAppCommand(),
 	)
 	return root
 }
@@ -264,6 +266,120 @@ func newMacosWallpaperCommand() *cobra.Command {
 	cmd.Flags().IntVar(&height, "height", 0, "optional target height in pixels (must be set with --width)")
 	cmd.Flags().IntVar(&encode.Crf, "crf", encode.Crf, "libx265 CRF quality (0-51, lower is higher quality)")
 	cmd.Flags().StringVar(&encode.Preset, "preset", encode.Preset, "libx265 encoding preset")
+	cmd.Flags().BoolVar(&isJson, "json", false, "output result as JSON")
+	return cmd
+}
+
+func newStaticWallpaperCommand() *cobra.Command {
+	var outputDir string
+	var target string
+	var frameTimeS float64
+	var macbookWidth int
+	var macbookHeight int
+	var phoneWidth int
+	var phoneHeight int
+	var phoneFitMode string
+	var isJson bool
+
+	cmd := &cobra.Command{
+		Use:   "wallpaper-static <video-file>",
+		Short: "Export crisp static PNG wallpapers for MacBook (16:10) and phones (9:19.5)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			req := models.StaticWallpaperRequest{
+				InputFilePath: args[0],
+				Target:        models.StaticWallpaperTarget(target),
+				FrameTimeS:    frameTimeS,
+				MacbookWidth:  macbookWidth,
+				MacbookHeight: macbookHeight,
+				PhoneWidth:    phoneWidth,
+				PhoneHeight:   phoneHeight,
+				PhoneFitMode:  models.PhoneFitMode(phoneFitMode),
+			}
+			if outputDir != "" {
+				req.OutputDirectoryPath.SetValue(outputDir)
+			}
+			return runApp(cmd.Context(), func(svc *pipeline.Service) error {
+				res, err := svc.StaticWallpaper(cmd.Context(), req)
+				if err != nil {
+					return err
+				}
+				if isJson {
+					return printJson(res)
+				}
+				renderStaticWallpaperResult(os.Stdout, res)
+				return nil
+			})
+		},
+	}
+	cmd.Flags().StringVarP(&outputDir, "output-dir", "d", "", "output directory (defaults to input file directory)")
+	cmd.Flags().StringVar(&target, "target", string(models.StaticWallpaperTargetAll), "wallpaper target: macbook, phone, or all")
+	cmd.Flags().Float64Var(&frameTimeS, "at-s", 0, "timestamp in seconds to extract frame from")
+	cmd.Flags().IntVar(&macbookWidth, "macbook-width", 3456, "MacBook wallpaper width in pixels")
+	cmd.Flags().IntVar(&macbookHeight, "macbook-height", 2234, "MacBook wallpaper height in pixels")
+	cmd.Flags().IntVar(&phoneWidth, "phone-width", 1290, "phone wallpaper width in pixels")
+	cmd.Flags().IntVar(&phoneHeight, "phone-height", 2796, "phone wallpaper height in pixels")
+	cmd.Flags().StringVar(&phoneFitMode, "phone-fit", string(models.PhoneFitModeBlurFill), "phone layout mode: blur-fill or crop")
+	cmd.Flags().BoolVar(&isJson, "json", false, "output result as JSON")
+	return cmd
+}
+
+func newMacosAppCommand() *cobra.Command {
+	var outputAppPath string
+	var appName string
+	var bundleId string
+	var width int
+	var height int
+	var isCreatingZip bool
+	var isJson bool
+	encode := models.EncodeOptions{
+		Crf:          18,
+		Preset:       "medium",
+		AudioBitrate: "192k",
+	}
+
+	cmd := &cobra.Command{
+		Use:   "macos-app <video-file>",
+		Short: "Build a self-contained universal macOS .app that plays the looping video behind desktop icons",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			req := models.MacosAppRequest{
+				InputFilePath: args[0],
+				AppName:       appName,
+				BundleId:      bundleId,
+				IsCreatingZip: isCreatingZip,
+				Encode:        encode,
+			}
+			if outputAppPath != "" {
+				req.OutputAppPath.SetValue(outputAppPath)
+			}
+			if cmd.Flags().Changed("width") {
+				req.TargetWidth.SetValue(width)
+			}
+			if cmd.Flags().Changed("height") {
+				req.TargetHeight.SetValue(height)
+			}
+			return runApp(cmd.Context(), func(svc *pipeline.Service) error {
+				res, err := svc.MacosApp(cmd.Context(), req)
+				if err != nil {
+					return err
+				}
+				if isJson {
+					return printJson(res)
+				}
+				renderMacosAppResult(os.Stdout, res)
+				return nil
+			})
+		},
+	}
+	cmd.Flags().StringVarP(&outputAppPath, "output", "o", "", "output .app bundle path (defaults to <input-dir>/<app-name>.app)")
+	cmd.Flags().StringVar(&appName, "name", "ShowcaseWallpaper", "macOS application name")
+	cmd.Flags().StringVar(&bundleId, "bundle-id", "io.deimvis.svt.wallpaper", "macOS CFBundleIdentifier")
+	cmd.Flags().IntVar(&width, "width", 0, "optional target video width in pixels (must be set with --height)")
+	cmd.Flags().IntVar(&height, "height", 0, "optional target video height in pixels (must be set with --width)")
+	cmd.Flags().BoolVar(&isCreatingZip, "zip", false, "also package a distributable .zip archive using ditto")
+	cmd.Flags().IntVar(&encode.Crf, "crf", encode.Crf, "libx265 CRF quality when re-encoding")
+	cmd.Flags().StringVar(&encode.Preset, "preset", encode.Preset, "libx265 preset when re-encoding")
 	cmd.Flags().BoolVar(&isJson, "json", false, "output result as JSON")
 	return cmd
 }

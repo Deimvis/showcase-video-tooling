@@ -113,3 +113,33 @@ func renderMacosWallpaperResult(w io.Writer, res models.MacosWallpaperResult) {
 	}
 	fmt.Fprintln(w, boxStyle.Render(strings.Join(lines, "\n")))
 }
+
+func renderStaticWallpaperResult(w io.Writer, res models.StaticWallpaperResult) {
+	lines := []string{
+		titleStyle.Render("Static Wallpapers Created"),
+		renderKeyValue("source", res.InputFilePath),
+		renderKeyValue("frame time", fmt.Sprintf("%.3fs", res.FrameTimeS)),
+	}
+	for _, item := range res.Items {
+		lines = append(lines, renderKeyValue(
+			string(item.Target),
+			fmt.Sprintf("%s (%dx%d)", item.FilePath, item.Width, item.Height),
+		))
+	}
+	fmt.Fprintln(w, boxStyle.Render(strings.Join(lines, "\n")))
+}
+
+func renderMacosAppResult(w io.Writer, res models.MacosAppResult) {
+	lines := []string{
+		titleStyle.Render("macOS Live Wallpaper App Created"),
+		renderKeyValue("app bundle", res.AppPath),
+		renderKeyValue("name", res.AppName),
+		renderKeyValue("bundle id", res.BundleId),
+		renderKeyValue("archs", strings.Join(res.Architectures, ", ")),
+		renderKeyValue("video", fmt.Sprintf("%dx%d (%.3fs, muted HEVC)", res.Width, res.Height, res.DurationS)),
+	}
+	if res.ZipFilePath != "" {
+		lines = append(lines, renderKeyValue("zip archive", res.ZipFilePath))
+	}
+	fmt.Fprintln(w, boxStyle.Render(strings.Join(lines, "\n")))
+}

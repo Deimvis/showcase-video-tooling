@@ -284,3 +284,78 @@ func TestPlanMacosWallpaper(t *testing.T) {
 		require.Contains(t, script, "--restore")
 	})
 }
+
+func TestPlanStaticWallpaper(t *testing.T) {
+	info := makeVideoInfo("dir/clip_loop6.mp4", 57.0, 24, true)
+	t.Run("all targets produce macbook and phone jobs", func(t *testing.T) {
+		req := models.StaticWallpaperRequest{
+			InputFilePath: "dir/clip_loop6.mp4",
+			Target:        models.StaticWallpaperTargetAll,
+			FrameTimeS:    1.5,
+			MacbookWidth:  3456,
+			MacbookHeight: 2234,
+			PhoneWidth:    1290,
+			PhoneHeight:   2796,
+			PhoneFitMode:  models.PhoneFitModeBlurFill,
+		}
+		act, err := PlanStaticWallpaper(req, info)
+		require.NoError(t, err)
+		require.Len(t, act.Jobs, 2)
+		require.Equal(t, "dir/clip_loop6_macbook.png", act.Jobs[0].OutputPath)
+		require.Equal(t, "dir/clip_loop6_phone.png", act.Jobs[1].OutputPath)
+		require.Contains(t, strings.Join(act.Jobs[1].FfmpegArgs, " "), "gblur=sigma=45")
+	})
+	t.Run("frame time past video duration errors", func(t *testing.T) {
+		req := models.StaticWallpaperRequest{
+			InputFilePath: "dir/clip_loop6.mp4",
+			Target:        models.StaticWallpaperTargetMacbook,
+			FrameTimeS:    99.0,
+			MacbookWidth:  3456,
+			MacbookHeight: 2234,
+			PhoneWidth:    1290,
+			PhoneHeight:   2796,
+			PhoneFitMode:  models.PhoneFitModeBlurFill,
+		}
+		_, err := PlanStaticWallpaper(req, info)
+		require.Error(t, err)
+	})
+}
+
+func TestPlanMacosApp(t *testing.T) {
+	t.Run("direct copy when already muted hevc mov", func(t *testing.T) {
+		info := makeVideoInfo("dir/wall.mov", 57.0, 24, false)
+		v := info.Video.Value()
+		v.CodecName = "hevc"
+		info.Video.SetValue(v)
+		req := models.MacosAppRequest{
+			InputFilePath: "dir/wall.mov",
+			AppName:       "GigachatNewYear",
+			BundleId:      "io.deimvis.svt.newyear",
+			IsCreatingZip: true,
+			Encode:        models.DefaultEncodeOptions(),
+		}
+		act, err := PlanMacosApp(req, info)
+		require.NoError(t, err)
+		require.True(t, act.IsDirectCopy)
+		require.Equal(t, "dir/GigachatNewYear.app", act.AppPath)
+		require.Equal(t, "dir/GigachatNewYear.zip", act.ZipFilePath)
+		plist := BuildMacosAppInfoPlist(act.AppName, act.BundleId, act.ExecName)
+		require.Contains(t, plist, "<key>LSUIElement</key>")
+		src := BuildMacosAppSwiftSource(act.AppName)
+		require.Contains(t, src, "CGWindowLevelForKey(.desktopWindow)")
+		require.Contains(t, src, "AVPlayerLooper")
+	})
+	t.Run("re-encodes when mp4 with audio", func(t *testing.T) {
+		info := makeVideoInfo("dir/loop6.mp4", 57.0, 24, true)
+		req := models.MacosAppRequest{
+			InputFilePath: "dir/loop6.mp4",
+			AppName:       "My App",
+			BundleId:      "io.deimvis.svt.myapp",
+			Encode:        models.DefaultEncodeOptions(),
+		}
+		act, err := PlanMacosApp(req, info)
+		require.NoError(t, err)
+		require.False(t, act.IsDirectCopy)
+		require.Equal(t, "MyApp", act.ExecName)
+	})
+}

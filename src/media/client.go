@@ -78,3 +78,7 @@ func (c *Client) RunFfmpeg(ctx context.Context, args []string) error {
 	}
 	return nil
 }
+
+func (c *Client) RunCommand(ctx context.Context, binary string, args []string) ([]byte, error) {
+	return c.runner.Run(ctx, binary, args)
+}

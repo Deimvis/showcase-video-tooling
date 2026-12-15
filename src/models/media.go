@@ -53,6 +53,21 @@ const (
 	FitModeUniform     FitMode = "uniform"
 )
 
+type StaticWallpaperTarget string
+
+const (
+	StaticWallpaperTargetMacbook StaticWallpaperTarget = "macbook"
+	StaticWallpaperTargetPhone   StaticWallpaperTarget = "phone"
+	StaticWallpaperTargetAll     StaticWallpaperTarget = "all"
+)
+
+type PhoneFitMode string
+
+const (
+	PhoneFitModeBlurFill PhoneFitMode = "blur-fill"
+	PhoneFitModeCrop     PhoneFitMode = "crop"
+)
+
 type EncodeOptions struct {
 	Crf          int    `json:"crf"`
 	Preset       string `json:"preset" validate:"required"`

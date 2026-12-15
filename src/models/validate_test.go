@@ -146,3 +146,62 @@ func TestValidateMacosWallpaperRequest(t *testing.T) {
 		require.Error(t, Validate(&req))
 	})
 }
+
+func TestValidateStaticWallpaperRequest(t *testing.T) {
+	base := func() StaticWallpaperRequest {
+		return StaticWallpaperRequest{
+			InputFilePath: "loop6.mp4",
+			Target:        StaticWallpaperTargetAll,
+			FrameTimeS:    0,
+			MacbookWidth:  3456,
+			MacbookHeight: 2234,
+			PhoneWidth:    1290,
+			PhoneHeight:   2796,
+			PhoneFitMode:  PhoneFitModeBlurFill,
+		}
+	}
+	t.Run("valid", func(t *testing.T) {
+		req := base()
+		require.NoError(t, Validate(&req))
+	})
+	t.Run("invalid target", func(t *testing.T) {
+		req := base()
+		req.Target = "tablet"
+		require.Error(t, Validate(&req))
+	})
+	t.Run("invalid phone fit mode", func(t *testing.T) {
+		req := base()
+		req.PhoneFitMode = "stretch"
+		require.Error(t, Validate(&req))
+	})
+	t.Run("negative frame time", func(t *testing.T) {
+		req := base()
+		req.FrameTimeS = -0.1
+		require.Error(t, Validate(&req))
+	})
+}
+
+func TestValidateMacosAppRequest(t *testing.T) {
+	base := func() MacosAppRequest {
+		return MacosAppRequest{
+			InputFilePath: "wall.mov",
+			AppName:       "NewYearWallpaper",
+			BundleId:      "io.deimvis.svt.newyear",
+			Encode:        DefaultEncodeOptions(),
+		}
+	}
+	t.Run("valid", func(t *testing.T) {
+		req := base()
+		require.NoError(t, Validate(&req))
+	})
+	t.Run("missing bundle id", func(t *testing.T) {
+		req := base()
+		req.BundleId = ""
+		require.Error(t, Validate(&req))
+	})
+	t.Run("width without height", func(t *testing.T) {
+		req := base()
+		req.TargetWidth = xoptional.New(1920)
+		require.Error(t, Validate(&req))
+	})
+}

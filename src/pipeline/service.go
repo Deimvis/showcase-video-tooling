@@ -3,8 +3,10 @@ package pipeline
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/Deimvis/showcase-video-tooling/src/media"
 	"github.com/Deimvis/showcase-video-tooling/src/models"
@@ -162,4 +164,212 @@ func (s *Service) MacosWallpaper(ctx context.Context, req models.MacosWallpaperR
 		FrameRate:             plan.FrameRate,
 		CodecName:             "hevc",
 	}, nil
+}
+
+func (s *Service) StaticWallpaper(ctx context.Context, req models.StaticWallpaperRequest) (models.StaticWallpaperResult, error) {
+	err := models.Validate(&req)
+	if err != nil {
+		return models.StaticWallpaperResult{}, fmt.Errorf("validate static-wallpaper request: %w", err)
+	}
+	info, err := s.mediaClient.Probe(ctx, req.InputFilePath)
+	if err != nil {
+		return models.StaticWallpaperResult{}, err
+	}
+	plan, err := PlanStaticWallpaper(req, info)
+	if err != nil {
+		return models.StaticWallpaperResult{}, err
+	}
+	items := make([]models.StaticWallpaperItem, 0, len(plan.Jobs))
+	for _, job := range plan.Jobs {
+		err = os.MkdirAll(filepath.Dir(job.OutputPath), 0o755)
+		if err != nil {
+			return models.StaticWallpaperResult{}, fmt.Errorf("create output directory: %w", err)
+		}
+		err = s.mediaClient.RunFfmpeg(ctx, job.FfmpegArgs)
+		if err != nil {
+			return models.StaticWallpaperResult{}, fmt.Errorf("render %s static wallpaper: %w", job.Target, err)
+		}
+		items = append(items, models.StaticWallpaperItem{
+			Target:   job.Target,
+			FilePath: job.OutputPath,
+			Width:    job.Width,
+			Height:   job.Height,
+		})
+	}
+	return models.StaticWallpaperResult{
+		InputFilePath: plan.InputFilePath,
+		FrameTimeS:    plan.FrameTimeS,
+		Items:         items,
+	}, nil
+}
+
+func (s *Service) MacosApp(ctx context.Context, req models.MacosAppRequest) (models.MacosAppResult, error) {
+	if runtime.GOOS != "darwin" {
+		return models.MacosAppResult{}, fmt.Errorf("macos-app requires macOS with swiftc installed")
+	}
+	err := models.Validate(&req)
+	if err != nil {
+		return models.MacosAppResult{}, fmt.Errorf("validate macos-app request: %w", err)
+	}
+	info, err := s.mediaClient.Probe(ctx, req.InputFilePath)
+	if err != nil {
+		return models.MacosAppResult{}, err
+	}
+	plan, err := PlanMacosApp(req, info)
+	if err != nil {
+		return models.MacosAppResult{}, err
+	}
+
+	tmpDir, err := os.MkdirTemp("", "svt-macos-app-*")
+	if err != nil {
+		return models.MacosAppResult{}, fmt.Errorf("create temp build dir: %w", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	swiftSrcPath := filepath.Join(tmpDir, "main.swift")
+	err = os.WriteFile(swiftSrcPath, []byte(BuildMacosAppSwiftSource(plan.AppName)), 0o600)
+	if err != nil {
+		return models.MacosAppResult{}, fmt.Errorf("write swift source: %w", err)
+	}
+
+	binPath := filepath.Join(tmpDir, plan.ExecName)
+	archs, err := s.compileSwiftBinary(ctx, swiftSrcPath, binPath, tmpDir)
+	if err != nil {
+		return models.MacosAppResult{}, err
+	}
+
+	err = os.RemoveAll(plan.AppPath)
+	if err != nil {
+		return models.MacosAppResult{}, fmt.Errorf("clean existing app bundle: %w", err)
+	}
+	macOSDir := filepath.Join(plan.AppPath, "Contents", "MacOS")
+	resDir := filepath.Join(plan.AppPath, "Contents", "Resources")
+	err = os.MkdirAll(macOSDir, 0o755)
+	if err != nil {
+		return models.MacosAppResult{}, fmt.Errorf("create MacOS bundle dir: %w", err)
+	}
+	err = os.MkdirAll(resDir, 0o755)
+	if err != nil {
+		return models.MacosAppResult{}, fmt.Errorf("create Resources bundle dir: %w", err)
+	}
+
+	execDst := filepath.Join(macOSDir, plan.ExecName)
+	err = copyFile(binPath, execDst, 0o755)
+	if err != nil {
+		return models.MacosAppResult{}, fmt.Errorf("install app binary: %w", err)
+	}
+
+	plistPath := filepath.Join(plan.AppPath, "Contents", "Info.plist")
+	plist := BuildMacosAppInfoPlist(plan.AppName, plan.BundleId, plan.ExecName)
+	err = os.WriteFile(plistPath, []byte(plist), 0o644)
+	if err != nil {
+		return models.MacosAppResult{}, fmt.Errorf("write Info.plist: %w", err)
+	}
+
+	movDst := filepath.Join(resDir, "wallpaper.mov")
+	if plan.IsDirectCopy {
+		err = copyFile(plan.InputFilePath, movDst, 0o644)
+		if err != nil {
+			return models.MacosAppResult{}, fmt.Errorf("copy wallpaper mov into bundle: %w", err)
+		}
+	} else {
+		movPlan := MacosWallpaperPlan{
+			InputFilePath:  plan.InputFilePath,
+			OutputFilePath: movDst,
+			SourceWidth:    plan.SourceWidth,
+			SourceHeight:   plan.SourceHeight,
+			TargetWidth:    plan.TargetWidth,
+			TargetHeight:   plan.TargetHeight,
+			FrameRate:      plan.FrameRate,
+			FrameCount:     plan.FrameCount,
+			DurationS:      plan.DurationS,
+		}
+		err = s.mediaClient.RunFfmpeg(ctx, BuildMacosWallpaperFfmpegArgs(movPlan, req.Encode))
+		if err != nil {
+			return models.MacosAppResult{}, fmt.Errorf("encode wallpaper mov for bundle: %w", err)
+		}
+	}
+
+	_, err = s.mediaClient.RunCommand(ctx, "codesign", []string{"--force", "--deep", "--sign", "-", plan.AppPath})
+	if err != nil {
+		return models.MacosAppResult{}, fmt.Errorf("ad-hoc codesign app bundle: %w", err)
+	}
+
+	if plan.IsCreatingZip {
+		err = os.RemoveAll(plan.ZipFilePath)
+		if err != nil {
+			return models.MacosAppResult{}, fmt.Errorf("clean existing zip: %w", err)
+		}
+		_, err = s.mediaClient.RunCommand(ctx, "ditto", []string{"-c", "-k", "--sequesterRsrc", "--keepParent", plan.AppPath, plan.ZipFilePath})
+		if err != nil {
+			return models.MacosAppResult{}, fmt.Errorf("create distributable zip: %w", err)
+		}
+	}
+
+	return models.MacosAppResult{
+		InputFilePath: plan.InputFilePath,
+		AppPath:       plan.AppPath,
+		ZipFilePath:   plan.ZipFilePath,
+		AppName:       plan.AppName,
+		BundleId:      plan.BundleId,
+		Architectures: archs,
+		Width:         plan.TargetWidth,
+		Height:        plan.TargetHeight,
+		DurationS:     plan.DurationS,
+	}, nil
+}
+
+func (s *Service) compileSwiftBinary(ctx context.Context, srcPath string, outPath string, tmpDir string) ([]string, error) {
+	armBin := filepath.Join(tmpDir, "bin_arm64")
+	x86Bin := filepath.Join(tmpDir, "bin_x86_64")
+	commonFlags := []string{"-O", "-framework", "AppKit", "-framework", "AVFoundation", "-framework", "CoreGraphics"}
+
+	armArgs := append([]string{"-target", "arm64-apple-macosx13.0"}, commonFlags...)
+	armArgs = append(armArgs, srcPath, "-o", armBin)
+	_, armErr := s.mediaClient.RunCommand(ctx, "swiftc", armArgs)
+
+	x86Args := append([]string{"-target", "x86_64-apple-macosx13.0"}, commonFlags...)
+	x86Args = append(x86Args, srcPath, "-o", x86Bin)
+	_, x86Err := s.mediaClient.RunCommand(ctx, "swiftc", x86Args)
+
+	if armErr == nil && x86Err == nil {
+		_, err := s.mediaClient.RunCommand(ctx, "lipo", []string{"-create", armBin, x86Bin, "-output", outPath})
+		if err != nil {
+			return nil, fmt.Errorf("combine universal binary: %w", err)
+		}
+		return []string{"arm64", "x86_64"}, nil
+	}
+	if armErr == nil {
+		err := copyFile(armBin, outPath, 0o755)
+		if err != nil {
+			return nil, err
+		}
+		return []string{"arm64"}, nil
+	}
+	if x86Err == nil {
+		err := copyFile(x86Bin, outPath, 0o755)
+		if err != nil {
+			return nil, err
+		}
+		return []string{"x86_64"}, nil
+	}
+	return nil, fmt.Errorf("compile swift wallpaper app: arm64=%v; x86_64=%v", armErr, x86Err)
+}
+
+func copyFile(src string, dst string, mode os.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	closeErr := out.Close()
+	if err != nil {
+		return err
+	}
+	return closeErr
 }
