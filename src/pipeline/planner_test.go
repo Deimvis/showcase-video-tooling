@@ -303,7 +303,7 @@ func TestPlanStaticWallpaper(t *testing.T) {
 		require.Len(t, act.Jobs, 2)
 		require.Equal(t, "dir/clip_loop6_macbook.png", act.Jobs[0].OutputPath)
 		require.Equal(t, "dir/clip_loop6_phone.png", act.Jobs[1].OutputPath)
-		require.Contains(t, strings.Join(act.Jobs[1].FfmpegArgs, " "), "gblur=sigma=45")
+		require.Contains(t, strings.Join(act.Jobs[1].FfmpegArgs, " "), "gblur=sigma=130:steps=2")
 	})
 	t.Run("frame time past video duration errors", func(t *testing.T) {
 		req := models.StaticWallpaperRequest{

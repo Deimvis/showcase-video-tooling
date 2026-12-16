@@ -103,7 +103,7 @@ func BuildPhoneStaticArgs(inputPath string, outputPath string, frameTimeS float6
 	}
 	filterComplex := fmt.Sprintf(
 		"[0:v]format=rgb24,split=2[b][f];"+
-			"[b]scale=%d:%d:flags=lanczos:force_original_aspect_ratio=increase,crop=%d:%d,gblur=sigma=45,eq=brightness=-0.12:saturation=1.15,setsar=1[bg];"+
+			"[b]scale=%d:%d:flags=lanczos:force_original_aspect_ratio=increase,crop=%d:%d,gblur=sigma=130:steps=2,eq=brightness=-0.16:saturation=1.12,setsar=1[bg];"+
 			"[f]scale=%d:-2:flags=lanczos,unsharp=5:5:0.35:5:5:0.0,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*min(1,min(Y/%d,(H-Y)/%d))'[fg];"+
 			"[bg][fg]overlay=0:(H-h)*0.56:format=auto[out]",
 		width, height, width, height,
